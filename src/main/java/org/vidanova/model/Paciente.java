@@ -11,6 +11,15 @@ public class Paciente {
     private ArrayList<Atendimento> atendimentos;
     private String rua;
 
+    public Paciente(){
+        this.id = 0;
+        this.nome = "";
+        this.cpf = "";
+        this.telefones = new ArrayList<>();
+        this.endereco = new Endereco();
+        this.atendimentos = new ArrayList<>();
+    }
+
     // 🔹 Construtor básico
     public Paciente(String nome, String cpf) {
         this.id = 0;
@@ -92,6 +101,14 @@ public class Paciente {
         this.atendimentos = atendimentos;
     }
 
+    public String getRua() {
+        return rua;
+    }
+
+    public void setRua(String rua) {
+        this.rua = rua;
+    }
+
     // 🔹 Métodos auxiliares
     public void adicionarTelefone(String telefone) {
         Telefone t = new Telefone(telefone);
@@ -104,7 +121,7 @@ public class Paciente {
 
     public void adicionarAtendimento(int medicoId, int pacienteId, String data) {
         Atendimento atendimento = new Atendimento(medicoId, pacienteId, data);
-        atendimentos.add(atendimento);
+        atendimentos.add(atendimento);  // ✅ Adiciona à ArrayList, não ao objeto
     }
 
     @Override

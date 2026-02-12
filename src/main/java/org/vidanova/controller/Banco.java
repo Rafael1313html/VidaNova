@@ -1,7 +1,12 @@
 package org.vidanova.controller;
 
-import org.vidanova.model.*;
+import org.vidanova.model.Atendimento;
+import org.vidanova.model.Medico;
+import org.vidanova.model.Paciente;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,25 +15,23 @@ public class Banco {
 
     private Connection conexao;
 
-    // Ao criar o Banco(), já tenta conectar
+    // Construtor: ao criar Banco, já conecta
     public Banco() {
         conectar();
     }
 
     // ============================================================
-    // 🔌 CONECTAR AO BANCO (RETORNA Connection)
+    // 🔌 CONECTAR AO BANCO
     // ============================================================
     public Connection conectar() {
         try {
             Class.forName("com.mysql.cj.jdbc.Driver");
-
-            String url = "jdbc:mysql://localhost:3306/vidanova?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+            String url = "jdbc:mysql://localhost:3306";
             String usuario = "root";
             String senha = "roop";
 
             conexao = DriverManager.getConnection(url, usuario, senha);
             System.out.println("✅ Conectado ao banco de dados com sucesso!");
-
             return conexao;
 
         } catch (ClassNotFoundException | SQLException e) {
@@ -37,9 +40,10 @@ public class Banco {
         }
     }
 
-    // ============================================================
-    // 🔌 DESCONECTAR
-    // ============================================================
+    public Connection getConexao() {
+        return conexao;
+    }
+
     public void desconectar() {
         try {
             if (conexao != null && !conexao.isClosed()) {
@@ -58,7 +62,6 @@ public class Banco {
         String sql = "INSERT INTO medico (nome, crm) VALUES (?, ?)";
 
         try (PreparedStatement stmt = conexao.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-
             stmt.setString(1, medico.getNome());
             stmt.setString(2, medico.getCrm());
 
@@ -66,9 +69,7 @@ public class Banco {
             if (affected == 0) return -1;
 
             try (ResultSet rs = stmt.getGeneratedKeys()) {
-                if (rs.next()) {
-                    return rs.getInt(1);
-                }
+                if (rs.next()) return rs.getInt(1);
             }
 
         } catch (SQLException e) {
@@ -100,9 +101,38 @@ public class Banco {
     }
 
     // ============================================================
+    // 📋 PESQUISAR TODOS OS MÉDICOS
+    // ============================================================
+    public List<Medico> pesquisarTodosMedicos(Connection conexao) {
+        List<Medico> medicos = new ArrayList<>();
+        String sql = "SELECT id, nome, crm FROM medico";
+
+        try (PreparedStatement stmt = conexao.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
+
+            while (rs.next()) {
+                Medico medico = new Medico();
+                medico.setId(rs.getInt("id"));
+                medico.setNome(rs.getString("nome"));
+                medico.setCrm(rs.getString("crm"));
+
+                medicos.add(medico);
+            }
+
+            System.out.println("✅ Médicos encontrados com sucesso!");
+
+        } catch (SQLException e) {
+            System.out.println("❌ Erro ao buscar os cadastros dos médicos!");
+            e.printStackTrace();
+        }
+
+        return medicos;
+    }
+
+    // ============================================================
     // ➕ ADICIONAR PACIENTE
     // ============================================================
-    public boolean adicionar(Paciente paciente) {
+    public boolean adicionar(Paciente paciente, Connection conexao) {
         String sql = "INSERT INTO paciente (nome, cpf) VALUES (?, ?)";
 
         try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
@@ -118,214 +148,254 @@ public class Banco {
     }
 
     // ============================================================
-    // ➕ ADICIONAR ENDEREÇO
-    // ============================================================
-    public boolean adicionar(Endereco endereco) {
-        String sql = "INSERT INTO endereco (rua, bairro, numero) VALUES (?, ?, ?)";
-
-        try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
-            stmt.setString(1, endereco.getRua());
-            stmt.setString(2, endereco.getBairro());
-            stmt.setInt(3, endereco.getNumero());
-            stmt.executeUpdate();
-            return true;
-
-        } catch (SQLException e) {
-            System.out.println("❌ Erro ao adicionar endereço: " + e.getMessage());
-            return false;
-        }
-    }
-
-    // ============================================================
-    // ➕ ADICIONAR TELEFONE
-    // ============================================================
-    public boolean adicionar(Telefone telefone) {
-        String sql = "INSERT INTO telefone (numero) VALUES (?)";
-
-        try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
-            stmt.setString(1, telefone.getNumero());
-            stmt.executeUpdate();
-            return true;
-
-        } catch (SQLException e) {
-            System.out.println("❌ Erro ao adicionar telefone: " + e.getMessage());
-            return false;
-        }
-    }
-
-    // ============================================================
     // ➕ ADICIONAR ATENDIMENTO
     // ============================================================
-    public boolean adicionar(Atendimento atendimento) {
-        String sql = "INSERT INTO atendimento (medico_id, paciente_id, data) VALUES (?, ?, ?)";
+    public boolean adicionarAtendimento(String crm, String cpf,
+                                        java.sql.Date dataDeAtendimento, Connection conexao) {
+
+        // busca médico pelo CRM
+        Medico medico = pesquisarMedicoPorCrm(crm, conexao);
+
+        // busca paciente pelo CPF
+        Paciente paciente = pesquisarPacientePorCpf(cpf, conexao);
+
+        // valida se achou os dois
+        if (medico == null || paciente == null) {
+            System.out.println("❌ Médico ou paciente não encontrados.");
+            return false;
+        }
+
+        int idMedico = medico.getId();
+        int idPaciente = paciente.getId();
+
+        String sql = "INSERT INTO atendimento (paciente_id, medico_id, data_atendimento) " +
+                "VALUES (?,?,?)";
 
         try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
-            stmt.setInt(1, atendimento.getMedico_id());
-            stmt.setInt(2, atendimento.getPaciente_id());
-            stmt.setString(3, atendimento.getData());
+            stmt.setInt(1, idPaciente);
+            stmt.setInt(2, idMedico);
+            stmt.setDate(3, dataDeAtendimento);
+
             stmt.executeUpdate();
+            System.out.println("O atendimento do médico " + medico.getNome() +
+                    " para o paciente " + paciente.getNome() + " foi adicionado com sucesso!");
             return true;
 
         } catch (SQLException e) {
             System.out.println("❌ Erro ao adicionar atendimento: " + e.getMessage());
+            e.printStackTrace();
             return false;
         }
     }
 
     // ============================================================
-    // 🔍 BUSCAR TODOS OS MÉDICOS
+    // 📋 LISTAR TODOS ATENDIMENTOS
     // ============================================================
-    public List<Medico> pesquisarTodosMedicos(Connection conexao) {
-        List<Medico> medicos = new ArrayList<>();
-        String sql = "SELECT id, nome, crm FROM medico";
+    public ArrayList<Atendimento> listarTodosAtendimentos(Connection conexao) {
+        String sql = "SELECT id, medico_id, paciente_id, data_atendimento FROM atendimento";
+        ArrayList<Atendimento> atendimentos = new ArrayList<>();
 
         try (PreparedStatement stmt = conexao.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {
 
             while (rs.next()) {
-                Medico medico = new Medico();
-                medico.setId(rs.getInt("id"));
-                medico.setNome(rs.getString("nome"));
-                medico.setCrm(rs.getString("crm"));
-                medicos.add(medico);
+                Atendimento a = new Atendimento();
+                a.setId(rs.getInt("id"));
+                a.setMedico_id(rs.getInt("medico_id"));
+                a.setPaciente_id(rs.getInt("paciente_id"));
+                a.setData(rs.getString("data_atendimento"));
+                atendimentos.add(a);
             }
 
+            System.out.println("✅ Todos os atendimentos foram lidos com sucesso!");
         } catch (SQLException e) {
-            System.out.println("❌ Erro ao buscar os médicos: " + e.getMessage());
+            System.out.println("❌ Não foi possível pesquisar todos os dados dos atendimentos");
+            e.printStackTrace();
         }
 
-        return medicos;
-    }
-
-    // ============================================================
-    // 🗑 DELETAR MÉDICO POR ID
-    // ============================================================
-    public boolean deletarMedico(int id) {
-
-        if (id <= 0) {
-            System.out.println("⚠️ ID inválido. Não é possível deletar.");
-            return false;
-        }
-
-        String sql = "DELETE FROM medico WHERE id = ?";
-
-        try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
-
-            stmt.setInt(1, id);
-            int linhas = stmt.executeUpdate();
-
-            if (linhas > 0) {
-                System.out.println("🗑️ Médico deletado com sucesso!");
-                return true;
-            } else {
-                System.out.println("⚠️ Nenhum médico encontrado com esse ID.");
-                return false;
-            }
-
-        } catch (SQLException e) {
-            System.out.println("❌ Erro ao deletar médico: " + e.getMessage());
-            return false;
-        }
+        return atendimentos;
     }
 
     // ============================================================
     // 🔍 BUSCAR MÉDICO POR CRM
     // ============================================================
-    public Medico pesquisarMedico(String crm) {
+    public Medico pesquisarMedicoPorCrm(String crm, Connection conexao) {
         String sql = "SELECT id, nome, crm FROM medico WHERE crm = ?";
         Medico medico = null;
 
         try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
+            stmt.setString(1, crm);
 
-            stmt.setString(1, crm); // corrigido
-            ResultSet rs = stmt.executeQuery();
-
-            if (rs.next()) {
-                medico = new Medico();
-                medico.setId(rs.getInt("id"));
-                medico.setNome(rs.getString("nome"));
-                medico.setCrm(rs.getString("crm"));
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    medico = new Medico();
+                    medico.setId(rs.getInt("id"));
+                    medico.setNome(rs.getString("nome"));
+                    medico.setCrm(rs.getString("crm"));
+                }
             }
-
         } catch (SQLException e) {
             System.out.println("❌ Erro ao pesquisar médico pelo CRM: " + e.getMessage());
+            e.printStackTrace();
         }
 
         return medico;
     }
 
-    public  void  adicionar(Paciente paciente, Endereco endereco, ArrayList<Telefone> telefones,Connection conexao){
-        String sql=  "insert into paciente(nome, cpf) values(?,?)";
+    // ============================================================
+    // 🔍 BUSCAR PACIENTE POR ID
+    // ============================================================
+    public Paciente pesquisarPacientePorId(String id) {
+        String sql = "SELECT id, nome, cpf FROM paciente WHERE id = ?";
+        Paciente paciente = null;
 
+        try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
+            stmt.setInt(1, Integer.parseInt(id));
 
-         try {
-             // parte 1 - Cadastramento do Paciente
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    paciente = new Paciente();
+                    paciente.setId(rs.getInt("id"));
+                    paciente.setNome(rs.getString("nome"));
+                    paciente.setCpf(rs.getString("cpf"));
+                }
+            }
+        } catch (SQLException | NumberFormatException e) {
+            System.out.println("❌ Erro ao pesquisar paciente pelo ID: " + e.getMessage());
+        }
 
-             PreparedStatement stmtPaciente = conexao.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS);
-             stmtPaciente.setString(1, paciente.getNome());
-             stmtPaciente.setString(2, paciente.getCpf());
+        return paciente;
+    }
 
-             stmtPaciente.executeUpdate();
+    // ============================================================
+    // 🔍 BUSCAR PACIENTE POR CPF
+    // ============================================================
+    public Paciente pesquisarPacientePorCpf(String cpf, Connection conexao) {
+        String sql = "SELECT id, nome, cpf FROM paciente WHERE cpf = ?";
+        Paciente paciente = null;
 
-             ResultSet rsPaciente = stmtPaciente.getGeneratedKeys();
-             int pacienteid = 0;
+        try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
+            stmt.setString(1, cpf);
 
-             if (rsPaciente.next()) {
-                 pacienteid = rsPaciente.getInt(1);
-             }
-
-             rsPaciente.close();
-             stmtPaciente.close();
-
-             // Parte 2 - Cadastramento o Endereco usando a Chave Estrangeira de paciente
-
-             String sqlEndereco = "insert into endereco(paciente_id, numero, bairro, rua) values(?,?,?,?)";
-
-             PreparedStatement stmtEndereco = conexao.prepareStatement(sqlEndereco);
-             stmtEndereco.setInt(1, pacienteid);
-             stmtEndereco.setInt(2, endereco.getNumero());
-             stmtEndereco.setString(3, endereco.getBairro());
-             stmtEndereco.setString(4, endereco.getRua());
-
-             stmtEndereco.executeUpdate();
-             stmtEndereco.close();
-
-
-             // Parte 3 CAdastrando os Telefones de Contato usando a chave Estrangeira de Paciente
-
-             String sqlTelefone = "insert into Telefone(paciente_id, numero) values(?,?)";
-
-             for (int i = 0; i < telefones.size(); i++) {
-                 Telefone telefone = telefones.get(i);
-
-             PreparedStatement stmtTelefone = conexao.prepareStatement(sqlTelefone);
-             stmtTelefone.setInt(1, pacienteid);
-             stmtTelefone.setString(2, telefone.getNumero());
-
-             stmtTelefone.executeUpdate();
-             stmtTelefone.close();
-         }
-
-             System.out.println("Paciente foi cadastrado com sucesso!");
-
-    } catch (SQLException e){
-            System.out.print("Nâo foi possivel inserir o paciente no banco de dados! - "+e.getMessage());
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    paciente = new Paciente();
+                    paciente.setId(rs.getInt("id"));
+                    paciente.setNome(rs.getString("nome"));
+                    paciente.setCpf(rs.getString("cpf"));
+                }
+            }
+        } catch (SQLException e) {
+            System.out.println("❌ Erro ao pesquisar paciente pelo CPF: " + e.getMessage());
             e.printStackTrace();
         }
 
-    //public void adicionar(Endereco endereco, Connection conexao){
-
-
+        return paciente;
     }
 
-    //public void  adicionar(Telefone telefone, Connection conexao){
+    // ============================================================
+    // 🗑️ DELETAR PACIENTE
+    // ============================================================
+    public boolean deletarPaciente(String id) {
+        Paciente paciente = pesquisarPacientePorId(id);
+        if (paciente == null) {
+            System.out.println("❌ Paciente não encontrado");
+            return false;
+        }
 
-    //}
+        int pacienteId = paciente.getId();
 
-    //public void  adicionar(Atendimento atendimento, Connection conexao){
+        // Deletar telefones
+        String sqlTelefone = "DELETE FROM telefone WHERE paciente_id = ?";
+        try (PreparedStatement stmtTelefone = conexao.prepareStatement(sqlTelefone)) {
+            stmtTelefone.setInt(1, pacienteId);
+            stmtTelefone.executeUpdate();
+        } catch (SQLException e) {
+            System.out.println("❌ Não foi possível deletar os telefones do paciente");
+            e.printStackTrace();
+        }
 
+        // Deletar endereços
+        String sqlEndereco = "DELETE FROM endereco WHERE paciente_id = ?";
+        try (PreparedStatement stmtEndereco = conexao.prepareStatement(sqlEndereco)) {
+            stmtEndereco.setInt(1, pacienteId);
+            stmtEndereco.executeUpdate();
+        } catch (SQLException e) {
+            System.out.println("❌ Não foi possível deletar os endereços do paciente");
+            e.printStackTrace();
+        }
 
-    //}
+        // Deletar paciente
+        String sqlPaciente = "DELETE FROM paciente WHERE id = ?";
+        try (PreparedStatement stmtPaciente = conexao.prepareStatement(sqlPaciente)) {
+            stmtPaciente.setInt(1, pacienteId);
+            return stmtPaciente.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.out.println("❌ Não foi possível deletar o paciente");
+            e.printStackTrace();
+            return false;
+        }
+    }
 
+    // ============================================================
+    // 🔍 PESQUISAR ATENDIMENTO POR ID
+    // ============================================================
+    public Atendimento pesquisarAtendimentoPorId(int id, Connection conexao) {
+        String sql = "SELECT id, medico_id, paciente_id, data_atendimento " +
+                "FROM atendimento WHERE id = ?";
 
+        try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
+            stmt.setInt(1, id);
+
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    Atendimento a = new Atendimento();
+                    a.setId(rs.getInt("id"));
+                    a.setMedico_id(rs.getInt("medico_id"));
+                    a.setPaciente_id(rs.getInt("paciente_id"));
+                    a.setData(rs.getString("data_atendimento"));
+                    System.out.println("Atendimento encontrado com sucesso!");
+                    return a;
+                }
+            }
+
+            System.out.println("Atendimento não encontrado para o ID: " + id);
+            return null;
+
+        } catch (SQLException e) {
+            System.err.println("Erro ao pesquisar atendimento pelo ID " + id + ": " + e.getMessage());
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    // ============================================================
+    // 📜 EXECUTAR SCRIPT EXTERNO MYSQL
+    // ============================================================
+    public void executarScript(Connection conexao) {
+        try {
+            String script = new String(Files.readAllBytes(Paths.get("banco.sql")));
+            System.out.println("O Arquivo foi lido com Sucesso!");
+
+            try (Statement stmt = conexao.createStatement()) {
+                String[] comandos = script.split(";");
+
+                for (String comando : comandos) {
+                    comando = comando.trim();
+
+                    if (!comando.isEmpty()) {
+                        stmt.execute(comando);
+                    }
+                }
+
+                System.out.println("O script banco.sql foi executado corretamente!");
+            } catch (SQLException sqlException) {
+                System.out.println("Não foi possível executar o script!");
+                sqlException.printStackTrace();
+            }
+        } catch (IOException e) {
+            System.out.println("Erro ao ler o arquivo!");
+            e.printStackTrace();
+        }
+    }
 }

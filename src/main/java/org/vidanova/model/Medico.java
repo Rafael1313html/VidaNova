@@ -1,24 +1,27 @@
 package org.vidanova.model;
 
+import java.util.ArrayList;
+
 public class Medico {
     private int id;       // ID gerado no banco
     private String nome;  // Nome do médico
     private String crm;   // Código de registro (CRM)
+    private ArrayList<Atendimento> atendimentos;
 
-    // 🔹 Construtor padrão
-    public Medico() {}
 
-    // 🔹 Construtor completo
-    public Medico(int id, String nome, String crm) {
-        this.id = id;
+        // 🔹 Construtor completo
+    public Medico(String nome, String crm) {
+        this.id = 0;
         this.nome = nome;
         this.crm = crm;
+        this.atendimentos = new ArrayList<>();
     }
 
     // 🔹 Construtor sem ID (para novos cadastros)
-    public Medico(String nome, String crm) {
-        this.nome = nome;
-        this.crm = crm;
+    public Medico() {
+        this.id = 0;
+        this.nome = " ";
+        this.crm = " ";
     }
 
     // Getters e Setters

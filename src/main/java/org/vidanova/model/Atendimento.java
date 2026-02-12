@@ -6,7 +6,14 @@ public class Atendimento {
     private Integer paciente_id;
     private String data;
 
-    // 🔹 Construtor único e correto
+    public Atendimento(){
+        this.id = 0;
+        this.medico_id = 0;
+        this.paciente_id = 0;
+        this.data = " ";
+    }
+
+    // 🔹 Construtor com parâmetros
     public Atendimento(Integer medico_id, Integer paciente_id, String data) {
         this.id = 0;
         this.medico_id = medico_id;
