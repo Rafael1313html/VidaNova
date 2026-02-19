@@ -1,24 +1,32 @@
 package org.vidanova;
 
 import org.vidanova.controller.Banco;
-import java.sql.Connection;
 
 public class Main {
+
     public static void main(String[] args) {
 
+        // Cria objeto Banco (já conecta automaticamente)
         Banco banco = new Banco();
-        Connection conexao = banco.conectar();
 
-        // Verificar se a conexão foi estabelecida
-        if (conexao == null) {
-            System.out.println("❌ Falha ao conectar ao banco de dados!");
-            return;
+        try {
+
+            System.out.println("🔄 Executando backup...");
+
+            // Executa o arquivo que está em src/main/resources
+            banco.executarScript("backup.sql");
+
+            System.out.println("✅ Processo concluído com sucesso!");
+
+        } catch (Exception e) {
+
+            System.out.println("❌ Erro durante execução: " + e.getMessage());
+            e.printStackTrace();
+
+        } finally {
+
+            // Fecha conexão
+            banco.desconectar();
         }
-
-        // Executar script de inicialização
-        banco.executarScript(conexao);
-
-        // Desconectar (sem parâmetros)
-        banco.desconectar( );
     }
 }
